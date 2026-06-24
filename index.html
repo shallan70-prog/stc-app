@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#185FA5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="تقارير STC">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>تقارير مدير STC</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; }
+  body { font-family: Arial,"Segoe UI",sans-serif; background:#f4f6f9; color:#1f2937; overflow-x:hidden; }
+  #login { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  #login h1 { font-size:20px; margin:0 0 6px; }
+  #login p { color:#6b7280; font-size:14px; margin:0 0 22px; }
+  #app { display:none; flex-direction:column; height:100vh; height:100dvh; }
+  #content { flex:1 1 auto; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; }
+  .appbar { background:#185FA5; color:#fff; padding:12px 16px; display:flex; align-items:center; justify-content:space-between; flex-shrink:0; z-index:10; }
+  .appbar .ttl { font-size:16px; font-weight:600; }
+  .appbar .sub { font-size:11px; color:#cfe0f4; margin-top:2px; }
+  .appbar button { background:rgba(255,255,255,.15); border:none; color:#fff; border-radius:8px; padding:8px 10px; font-size:13px; }
+  .wrap { padding:12px; }
+  .lbl { font-size:13px; color:#6b7280; margin:4px 2px 8px; }
+  .kpis { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .kpi { background:#fff; border-radius:12px; padding:12px; border:1px solid #eceef1; }
+  .kpi .k { font-size:12px; color:#6b7280; }
+  .kpi .v { font-size:19px; font-weight:600; margin-top:4px; }
+  .card { background:#fff; border-radius:12px; padding:12px; border:1px solid #eceef1; margin-top:12px; }
+  .card h3 { font-size:14px; font-weight:600; margin:0 0 8px; }
+  .chartbox { position:relative; width:100%; height:150px; }
+  .agingrow { display:flex; align-items:center; gap:12px; }
+  .legend { font-size:12px; color:#6b7280; display:flex; flex-direction:column; gap:6px; }
+  .dot { width:10px; height:10px; border-radius:2px; display:inline-block; }
+  .row { margin-bottom:9px; }
+  .row .top { display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px; }
+  .bar { height:6px; background:#eef0f3; border-radius:3px; }
+  .bar > i { display:block; height:6px; border-radius:3px; }
+  .tscroll { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th { background:#eaf1fb; color:#0C447C; padding:7px 6px; text-align:right; font-weight:600; white-space:nowrap; }
+  td { padding:6px; border-bottom:1px solid #eef0f3; white-space:nowrap; }
+  tr:nth-child(even) td { background:#fafbfc; }
+  table.kv td.k { color:#6b7280; }
+  table.kv td.v { text-align:left; font-weight:600; }
+  .custitem { display:flex; justify-content:space-between; align-items:center; padding:11px 10px; border-bottom:1px solid #eef0f3; background:#fff; }
+  .custitem .code { color:#9aa1ab; font-size:11px; }
+  .search { width:100%; padding:11px; border:1px solid #d6dae0; border-radius:10px; font-size:14px; margin-bottom:10px; }
+  .backbtn { background:#eef2f7; border:1px solid #d6dae0; border-radius:8px; padding:8px 14px; font-size:13px; margin:12px 12px 0; }
+  .nav { background:#fff; border-top:1px solid #e5e7eb; display:flex; flex-shrink:0; z-index:10; }
+  .nav a { flex:1; text-align:center; padding:8px 0; font-size:10px; color:#9aa1ab; text-decoration:none; }
+  .nav a .ic { font-size:20px; display:block; line-height:1; margin-bottom:3px; }
+  .nav a.active { color:#185FA5; }
+  .muted { color:#9aa1ab; font-size:12px; text-align:center; padding:24px; }
+  .err { color:#A32D2D; text-align:center; padding:24px; font-size:14px; }
+  .spin { text-align:center; padding:40px; color:#6b7280; }
+</style>
+</head>
+<body>
+
+<div id="login">
+  <img src="logo.png" alt="STC" style="width:280px;max-width:85%;margin-bottom:14px;border-radius:12px;">
+  <h1>تقارير مدير STC</h1>
+  <p id="loginMsg">أدخل كلمة السر للدخول</p>
+  <div id="bioBox" style="display:none;">
+    <button id="bioBtn" onclick="unlockBio()" style="background:#185FA5;color:#fff;border:none;border-radius:999px;padding:14px 30px;font-size:15px;font-weight:600;">افتح بالبصمة</button>
+    <div style="margin-top:16px;"><a href="#" onclick="showPinMode();return false;" style="color:#185FA5;font-size:13px;">الدخول بكلمة السر</a></div>
+  </div>
+  <div id="pinBox" style="width:100%; max-width:300px;">
+    <input id="pinInput" type="password" placeholder="كلمة السر" autocomplete="current-password" onkeydown="if(event.key==='Enter')submitPin()" style="width:100%; padding:13px; border:1px solid #d6dae0; border-radius:10px; font-size:15px; text-align:center; margin-bottom:12px;">
+    <button onclick="submitPin()" style="width:100%; background:#185FA5; color:#fff; border:none; border-radius:10px; padding:13px; font-size:15px; font-weight:600;">دخول</button>
+  </div>
+</div>
+
+<div id="app">
+  <div class="appbar">
+    <div><div class="ttl">تقارير مدير STC</div><div class="sub" id="sub">…</div></div>
+    <button onclick="reloadActive()">تحديث</button>
+  </div>
+  <div id="content">
+    <div id="screen-dashboard"><div class="spin">جارٍ التحميل…</div></div>
+    <div id="screen-sales" style="display:none;"></div>
+    <div id="screen-receivables" style="display:none;"></div>
+    <div id="screen-alerts" style="display:none;"></div>
+    <div id="screen-customer" style="display:none;"></div>
+  </div>
+  <div class="nav">
+    <a href="#" class="active" data-s="dashboard" onclick="return go('dashboard')"><span class="ic">▦</span>لوحة</a>
+    <a href="#" data-s="sales" onclick="return go('sales')"><span class="ic">📈</span>مبيعات</a>
+    <a href="#" data-s="receivables" onclick="return go('receivables')"><span class="ic">💳</span>مديونيات</a>
+    <a href="#" data-s="alerts" onclick="return go('alerts')"><span class="ic">🔔</span>تنبيهات</a>
+    <a href="#" data-s="customer" onclick="return go('customer')"><span class="ic">👤</span>عميل</a>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+  var API_URL = 'https://script.google.com/macros/s/AKfycbwL0CniHKts8NvV67NIVEYCzOUICMFV8yqFU9rRVOY5jU7hv_MGNPtfNtpwMdn7ki_gLA/exec';
+  var pinHash = '';
+  var active='dashboard', loaded={}, charts={}, custCache=[], custShown=[], appLocked=false, viewingCust=false;
+
+  function el(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  function fmt(n){ return (Number(n)||0).toLocaleString('en-US',{maximumFractionDigits:0}); }
+  function cell(v){
+    if (v===null||v===undefined||v==='') return '';
+    if (typeof v==='number') return v.toLocaleString('en-US',{maximumFractionDigits:2});
+    if (typeof v==='string' && /^\d{4}-\d{2}-\d{2}T/.test(v)){ var d=new Date(v); if(!isNaN(d.getTime())) return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear(); }
+    return esc(v);
+  }
+  function api(name, extra){ return fetch(API_URL+'?api='+name+(extra||'')+'&pin='+encodeURIComponent(pinHash)).then(function(r){return r.json();}); }
+  function cacheGet(k){ try { var v=localStorage.getItem('stc_c_'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
+  function cacheSet(k,v){ try { localStorage.setItem('stc_c_'+k, JSON.stringify(v)); } catch(e){} }
+  function sectionByTitle(p,part){ return (p.sections||[]).filter(function(s){return (s.title||'').indexOf(part)!==-1;})[0]||null; }
+  function kpiValue(rows,part){ var r=(rows||[]).filter(function(x){return (x[0]||'').indexOf(part)!==-1;})[0]; return r?r[1]:0; }
+
+  /* ===== auth (password + biometric) + session lock ===== */
+  function sha256hex(str){
+    var data = new TextEncoder().encode(str);
+    return crypto.subtle.digest('SHA-256', data).then(function(buf){
+      var b = new Uint8Array(buf), s=''; for(var i=0;i<b.length;i++) s += ('0'+b[i].toString(16)).slice(-2); return s;
+    });
+  }
+  function boot(){
+    if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js').catch(function(){}); }
+    var sessTok=''; try { sessTok = sessionStorage.getItem('stc_tok')||''; } catch(e){}
+    if (sessTok) { pinHash = sessTok; startApp(); return; }
+    if (hasBio() && hasStoredPin()) { showBioMode(); unlockBio(); }
+    else { showPinMode(); }
+  }
+  function hasStoredPin(){ try { return !!localStorage.getItem('stc_pin'); } catch(e){ return false; } }
+  function submitPin(){
+    var v = el('pinInput') ? el('pinInput').value : '';
+    if (!v){ el('loginMsg').textContent='اكتب كلمة السر'; return; }
+    el('loginMsg').textContent='جارٍ التحقق…';
+    sha256hex(v).then(function(h){
+      pinHash = h;
+      api('ping').then(function(res){
+        if (res && res.ok){ try { sessionStorage.setItem('stc_tok', h); } catch(e){} registerBioWithPin(h); }
+        else { pinHash=''; el('loginMsg').textContent='كلمة السر غير صحيحة.'; }
+      }).catch(function(){ pinHash=''; el('loginMsg').textContent='تعذّر الاتصال بالخادم.'; });
+    });
+  }
+  function registerBioWithPin(h){
+    tryRegisterBio().then(function(){ if (hasBio()){ try { localStorage.setItem('stc_pin', h); } catch(e){} } startApp(); }, startApp);
+  }
+  function showApp(){ appLocked=false; el('login').style.display='none'; el('app').style.display='flex'; }
+  function startApp(){ showApp(); loaded={}; viewingCust=false; go('dashboard'); setTimeout(prefetchAll, 400); }
+  function backToLogin(msg, retry){ pinHash=''; try { sessionStorage.removeItem('stc_tok'); } catch(e){} el('app').style.display='none'; el('login').style.display='flex'; if (msg) el('loginMsg').textContent=msg; if (retry) { if (hasBio() && hasStoredPin()) { showBioMode(); unlockBio(); } else { showPinMode(); } } }
+  function handleErr(res){ if (res && (res.error==='unauthorized'||res.error==='forbidden')) { backToLogin('انتهت الجلسة — سجّل الدخول مجددًا.', true); return true; } return false; }
+
+  function showBioMode(){ el('bioBox').style.display='block'; el('pinBox').style.display='none'; el('loginMsg').textContent='افتح التطبيق بالبصمة'; }
+  function showPinMode(){ el('bioBox').style.display='none'; el('pinBox').style.display='block'; el('loginMsg').textContent='أدخل كلمة السر للدخول'; setTimeout(function(){ try { el('pinInput').focus(); } catch(e){} }, 120); }
+  function hasBio(){ try { return !!localStorage.getItem('stc_bio_cred'); } catch(e){ return false; } }
+  function bioSupported(){ return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create); }
+  function b64ToBuf(b64){ var s=atob(String(b64).replace(/-/g,'+').replace(/_/g,'/')); var a=new Uint8Array(s.length); for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i); return a.buffer; }
+  function bufToB64(buf){ var b=new Uint8Array(buf),s=''; for(var i=0;i<b.length;i++)s+=String.fromCharCode(b[i]); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+  function randBuf(n){ var a=new Uint8Array(n); window.crypto.getRandomValues(a); return a.buffer; }
+  function tryRegisterBio(){
+    if (!bioSupported() || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return Promise.resolve();
+    return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().then(function(ok){
+      if (!ok) return;
+      return navigator.credentials.create({ publicKey: {
+        challenge: randBuf(32), rp: { name: 'تقارير مدير STC' },
+        user: { id: randBuf(16), name: 'stc-user', displayName: 'STC' },
+        pubKeyCredParams: [{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+        authenticatorSelection: { authenticatorAttachment:'platform', userVerification:'required' },
+        timeout: 60000, attestation: 'none'
+      }}).then(function(cred){ try { localStorage.setItem('stc_bio_cred', bufToB64(cred.rawId)); } catch(e){} });
+    }).catch(function(){});
+  }
+  function unlockBio(){
+    var id; try { id = localStorage.getItem('stc_bio_cred'); } catch(e){}
+    if (!id || !bioSupported()){ showPinMode(); return; }
+    el('loginMsg').textContent='ضع بصمتك للفتح…';
+    navigator.credentials.get({ publicKey: {
+      challenge: randBuf(32), allowCredentials: [{ type:'public-key', id: b64ToBuf(id) }],
+      userVerification: 'required', timeout: 60000
+    }}).then(function(){
+      if (!pinHash) { try { pinHash = localStorage.getItem('stc_pin')||''; } catch(e){} }
+      try { sessionStorage.setItem('stc_tok', pinHash); } catch(e){}
+      el('loginMsg').textContent='تم — جارٍ الفتح…';
+      if (loaded.dashboard) { showApp(); } else { startApp(); }
+    }).catch(function(){ el('loginMsg').textContent='تعذّرت البصمة — اضغط "افتح بالبصمة" للمحاولة مجددًا.'; });
+  }
+  function lockUI(){ el('app').style.display='none'; el('login').style.display='flex'; showBioMode(); unlockBio(); }
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState==='hidden') { if (pinHash) appLocked=true; }
+    else if (document.visibilityState==='visible') { if (appLocked && hasBio() && hasStoredPin()) { lockUI(); } else { appLocked=false; } }
+  });
+
+  /* ===== navigation ===== */
+  function go(s){
+    active=s;
+    ['dashboard','sales','receivables','alerts','customer'].forEach(function(x){ var e=el('screen-'+x); if(e) e.style.display=(x===s)?'block':'none'; });
+    var ct=el('content'); if(ct) ct.scrollTop=0;
+    var links=document.querySelectorAll('.nav a'); for(var i=0;i<links.length;i++){ links[i].className=(links[i].getAttribute('data-s')===s?'active':''); }
+    if (s==='dashboard'&&!loaded.dashboard) loadDashboard();
+    if (s==='sales'&&!loaded.sales) loadSales();
+    if (s==='receivables'&&!loaded.receivables) loadReceivables();
+    if (s==='alerts'&&!loaded.alerts) loadAlerts();
+    if (s==='customer'&&!loaded.customer) loadCustomers();
+    return false;
+  }
+  function clearCaches(){ try { for(var i=localStorage.length-1;i>=0;i--){ var k=localStorage.key(i); if(k&&k.indexOf('stc_c_')===0) localStorage.removeItem(k); } } catch(e){} }
+  function reloadActive(){
+    el('sub').textContent='جارٍ تحديث البيانات من المصدر…';
+    api('refresh').then(function(res){
+      if(!res.ok){ if(handleErr(res))return; el('sub').textContent='تعذّر التحديث'; return; }
+      if (res.data && res.data.refreshed===false && res.data.message) el('sub').textContent=res.data.message;
+      clearCaches(); loaded={}; viewingCust=false; go(active); setTimeout(prefetchAll, 400);
+    }).catch(function(){ el('sub').textContent='تعذّر التحديث (تحقق من الاتصال)'; });
+  }
+  function setSub(p){ if (p && p.dataPulled) el('sub').textContent='آخر سحب بيانات: '+p.dataPulled; }
+
+  function prefetchAll(){
+    prefetchSec('sales','screen-sales');
+    prefetchSec('receivables','screen-receivables');
+    if (!loaded.alerts) api('alerts').then(function(res){ if(res.ok){ cacheSet('alerts',res); if(!loaded.alerts){ renderAlerts(res.data); loaded.alerts=true; } } });
+    if (!loaded.customer) api('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; } });
+  }
+  function prefetchSec(name, elId){ if (loaded[name]) return; api(name).then(function(res){ if(res.ok){ cacheSet(name,res); if(!loaded[name]){ renderSections(res.data, elId); loaded[name]=true; } } }); }
+
+  /* ===== generic sections ===== */
+  function renderSections(payload, elId){
+    setSub(payload);
+    var secs=payload.sections||[];
+    var html='<div class="wrap">';
+    if (!secs.length){ html+='<div class="muted">'+esc(payload.message||'لا توجد بيانات')+'</div></div>'; el(elId).innerHTML=html; return; }
+    secs.forEach(function(s){
+      html+='<div class="card"><h3>'+esc(s.title)+'</h3>';
+      var rows=s.rows||[], h=s.headers||[];
+      if (!rows.length){ html+='<div class="muted" style="padding:6px 0">'+esc(s.message||'لا توجد بيانات')+'</div></div>'; return; }
+      var isKV = h.length===2 && (h[0]==='البند'||h[0]==='المؤشر');
+      if (isKV){
+        html+='<table class="kv">';
+        rows.forEach(function(r){ html+='<tr><td class="k">'+cell(r[0])+'</td><td class="v">'+cell(r[1])+'</td></tr>'; });
+        html+='</table>';
+      } else {
+        html+='<div class="tscroll"><table><thead><tr>';
+        h.forEach(function(x){ html+='<th>'+esc(x)+'</th>'; });
+        html+='</tr></thead><tbody>';
+        rows.forEach(function(r){ html+='<tr>'; for(var i=0;i<h.length;i++){ html+='<td>'+cell(r[i])+'</td>'; } html+='</tr>'; });
+        html+='</tbody></table></div>';
+      }
+      html+='</div>';
+    });
+    html+='</div>';
+    el(elId).innerHTML=html;
+  }
+
+  /* ===== loaders (cache-first, then revalidate) ===== */
+  function genericLoad(name, elId){
+    var c = cacheGet(name);
+    if (c && c.ok) { renderSections(c.data, elId); loaded[name]=true; }
+    else { el(elId).innerHTML='<div class="spin">جارٍ التحميل…</div>'; }
+    api(name).then(function(res){
+      if (res.ok){ cacheSet(name,res); renderSections(res.data, elId); loaded[name]=true; }
+      else if (!c){ if(handleErr(res))return; el(elId).innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
+    }).catch(function(){ if(!c) el(elId).innerHTML='<div class="err">تعذّر التحميل (تحقق من الاتصال).</div>'; });
+  }
+  function loadSales(){ genericLoad('sales','screen-sales'); }
+  function loadReceivables(){ genericLoad('receivables','screen-receivables'); }
+
+  function loadDashboard(){
+    var c = cacheGet('dashboard');
+    if (c && c.ok) { renderDashboard(c.data); }
+    else { el('screen-dashboard').innerHTML='<div class="spin">جارٍ تحميل لوحة القيادة…</div>'; }
+    api('dashboard').then(function(res){
+      if (res.ok){ cacheSet('dashboard',res); renderDashboard(res.data); loaded.dashboard=true; }
+      else if (!c){ if(handleErr(res))return; el('screen-dashboard').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
+    }).catch(function(){ if(!c) el('screen-dashboard').innerHTML='<div class="err">تعذّر التحميل (تحقق من الاتصال).</div>'; });
+  }
+  function renderDashboard(p){
+    setSub(p);
+    var kpi=sectionByTitle(p,'المؤشرات'); var rows=kpi?kpi.rows:[];
+    var html='<div class="wrap"><div class="lbl">ملخص الشهر الحالي</div><div class="kpis">';
+    html+=kpiCard('مبيعات الشهر', fmt(kpiValue(rows,'مبيعات الشهر')));
+    html+=kpiCard('تحصيلات الشهر', fmt(kpiValue(rows,'تحصيلات الشهر')));
+    html+=kpiCard('مبيعات السنة', fmt(kpiValue(rows,'مبيعات السنة')));
+    html+=kpiCard('إجمالي المديونيات', fmt(kpiValue(rows,'إجمالي المديونيات')));
+    html+='</div>';
+    html+='<div class="card"><h3>اتجاه المبيعات — آخر 6 شهور</h3><div class="chartbox"><canvas id="cTrend"></canvas></div></div>';
+    html+='<div class="card"><h3>توزيع أعمار الديون</h3><div class="agingrow"><div style="width:120px;height:120px;position:relative;flex-shrink:0"><canvas id="cAging"></canvas></div><div class="legend" id="agingLegend"></div></div></div>';
+    html+='<div class="card"><h3>أكبر العملاء مديونية</h3><div id="topDebts"></div></div>';
+    html+='<div style="text-align:center;color:#9aa1ab;font-size:11px;padding:8px">'+esc(p.generatedAt||'')+'</div></div>';
+    el('screen-dashboard').innerHTML=html;
+    var t=sectionByTitle(p,'اتجاه المبيعات'); if(t)drawTrend(t.rows);
+    var a=sectionByTitle(p,'أعمار الديون'); if(a)drawAging(a.rows);
+    var td=sectionByTitle(p,'أكبر 5 عملاء مديونية'); if(td)drawTopDebts(td.rows);
+  }
+  function kpiCard(k,v){ return '<div class="kpi"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div></div>'; }
+  function drawTrend(rows){
+    var e=el('cTrend'); if(!e||!window.Chart)return;
+    if(charts.trend)charts.trend.destroy();
+    charts.trend=new Chart(e,{type:'bar',data:{labels:rows.map(function(r){return r[0];}),datasets:[{data:rows.map(function(r){return Number(r[1])||0;}),backgroundColor:'#185FA5',borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10}}},y:{ticks:{font:{size:10}}}}}});
+  }
+  function drawAging(rows){
+    var e=el('cAging'); if(!e||!window.Chart)return;
+    var four=rows.filter(function(r){return (r[0]||'').indexOf('الإجمالي')===-1;});
+    var data=four.map(function(r){return Number(r[1])||0;}); var labels=four.map(function(r){return r[0];});
+    var colors=['#16A34A','#FACC15','#F97316','#DC2626'];
+    if(charts.aging)charts.aging.destroy();
+    charts.aging=new Chart(e,{type:'doughnut',data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{display:false}}}});
+    var total=data.reduce(function(a,b){return a+b;},0)||1; var lg='';
+    for(var i=0;i<four.length;i++){ lg+='<span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:'+colors[i]+'"></span>'+esc(labels[i])+' — '+Math.round(data[i]/total*100)+'%</span>'; }
+    el('agingLegend').innerHTML=lg;
+  }
+  function drawTopDebts(rows){
+    var max=0; rows.forEach(function(r){max=Math.max(max,Number(r[2])||0);}); max=max||1;
+    var colors=['#E24B4A','#D85A30','#D85A30','#BA7517','#BA7517']; var html='';
+    rows.forEach(function(r,i){ var v=Number(r[2])||0; html+='<div class="row"><div class="top"><span>'+esc(r[1])+'</span><span style="color:#6b7280">'+fmt(v)+'</span></div><div class="bar"><i style="width:'+Math.round(v/max*100)+'%;background:'+(colors[i]||'#BA7517')+'"></i></div></div>'; });
+    el('topDebts').innerHTML=html||'<div class="muted">لا توجد بيانات</div>';
+  }
+
+  function loadAlerts(){
+    var c = cacheGet('alerts');
+    if (c && c.ok) { renderAlerts(c.data); loaded.alerts=true; }
+    else { el('screen-alerts').innerHTML='<div class="spin">جارٍ تحميل التنبيهات…</div>'; }
+    api('alerts').then(function(res){
+      if (res.ok){ cacheSet('alerts',res); renderAlerts(res.data); loaded.alerts=true; }
+      else if (!c){ if(handleErr(res))return; el('screen-alerts').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
+    }).catch(function(){ if(!c) el('screen-alerts').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
+  }
+  function renderAlerts(data){
+    setSub(data); var rows=(data&&data.rows)||[];
+    var html='<div class="wrap"><div class="lbl">التنبيهات الحالية ('+rows.length+')</div>';
+    if(!rows.length){ html+='<div class="muted">لا توجد تنبيهات حالية.</div></div>'; el('screen-alerts').innerHTML=html; return; }
+    html+='<div class="card" style="padding:0;overflow:hidden"><div class="tscroll"><table><thead><tr><th>النوع</th><th>العميل</th><th>القيمة</th><th>أيام</th></tr></thead><tbody>';
+    rows.forEach(function(r){ html+='<tr><td style="white-space:normal">'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+fmt(r[5])+'</td><td>'+esc(r[6])+'</td></tr>'; });
+    html+='</tbody></table></div></div></div>'; el('screen-alerts').innerHTML=html;
+  }
+
+  function loadCustomers(){
+    var c = cacheGet('customers');
+    if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+    else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل العملاء…</div>'; }
+    api('customers').then(function(res){
+      if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+      else if (!c){ if(handleErr(res))return; el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
+    }).catch(function(){ if(!c) el('screen-customer').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
+  }
+  function renderCustomerList(){
+    viewingCust=false;
+    el('screen-customer').innerHTML='<div class="wrap"><div class="lbl">اختر عميلًا لعرض ملفه الكامل</div><input id="custSearch" class="search" placeholder="ابحث بالاسم أو الكود" oninput="filterCust()"><div class="card" style="padding:0;overflow:hidden" id="custList"></div></div>';
+    drawCustList(custCache);
+  }
+  function drawCustList(list){
+    custShown=list; var html='';
+    list.slice(0,300).forEach(function(c,i){ html+='<div class="custitem" onclick="openCustomerIdx('+i+')"><span>'+esc(c.name)+'</span><span class="code">'+esc(c.code)+'</span></div>'; });
+    el('custList').innerHTML=html||'<div class="muted">لا يوجد عميل مطابق</div>';
+  }
+  function filterCust(){ var q=(el('custSearch').value||'').toLowerCase(); drawCustList(custCache.filter(function(c){ return (String(c.name||'').toLowerCase().indexOf(q)!==-1)||(String(c.code||'').toLowerCase().indexOf(q)!==-1); })); }
+  function openCustomerIdx(i){ var c=custShown[i]; if(c) openCustomer(c.code,c.name); }
+  function openCustomer(code,name){
+    viewingCust=true;
+    var ck='cust_'+(code||name);
+    var cached=cacheGet(ck);
+    if (cached && cached.ok) { renderSections(cached.data,'screen-customer'); el('screen-customer').insertAdjacentHTML('afterbegin','<button class="backbtn" onclick="renderCustomerList()">← رجوع لقائمة العملاء</button>'); }
+    else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل ملف العميل…</div>'; }
+    api('customer','&code='+encodeURIComponent(code||'')+'&name='+encodeURIComponent(name||'')).then(function(res){
+      if(!res.ok){ if(handleErr(res))return; if(!cached) el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; return; }
+      cacheSet(ck,res);
+      if (viewingCust){ renderSections(res.data,'screen-customer'); el('screen-customer').insertAdjacentHTML('afterbegin','<button class="backbtn" onclick="renderCustomerList()">← رجوع لقائمة العملاء</button>'); }
+    }).catch(function(){ if(!cached) el('screen-customer').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
+  }
+
+  boot();
+</script>
+</body>
+</html>
