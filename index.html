@@ -112,6 +112,16 @@
     return esc(v);
   }
   function api(name, extra){ return fetch(API_URL+'?api='+name+(extra||'')+'&pin='+encodeURIComponent(pinHash)).then(function(r){return r.json();}); }
+  /* Report calls that are already running are shared instead of being sent again. */
+  var inflight={};
+  function apiShared(name, extra){
+    var k=pinHash+'|'+name+(extra||'');
+    if (inflight[k]) return inflight[k];
+    var p=inflight[k]=api(name, extra);
+    function done(){ if (inflight[k]===p) delete inflight[k]; }
+    p.then(done, done);
+    return p;
+  }
   function cacheGet(k){ try { var v=localStorage.getItem('stc_c_'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
   function cacheSet(k,v){ try { localStorage.setItem('stc_c_'+k, JSON.stringify(v)); } catch(e){} }
   function sectionByTitle(p,part){ return (p.sections||[]).filter(function(s){return (s.title||'').indexOf(part)!==-1;})[0]||null; }
@@ -210,8 +220,8 @@
     el('sub').textContent='جارٍ تحديث البيانات من المصدر…';
     api('refresh').then(function(res){
       if(!res.ok){ if(handleErr(res))return; el('sub').textContent='تعذّر التحديث'; return; }
-      if (res.data && res.data.refreshed===false && res.data.message) el('sub').textContent=res.data.message;
-      clearCaches(); loaded={}; viewingCust=false; go(active); setTimeout(prefetchAll, 400);
+      if (res.data && res.data.refreshed===false){ el('sub').textContent=res.data.message||'تعذّر التحديث'; return; }
+      inflight={}; clearCaches(); loaded={}; viewingCust=false; go(active); setTimeout(prefetchAll, 400);
     }).catch(function(){ el('sub').textContent='تعذّر التحديث (تحقق من الاتصال)'; });
   }
   function setSub(p){ if (p && p.dataPulled) el('sub').textContent='آخر سحب بيانات: '+p.dataPulled; }
@@ -219,10 +229,10 @@
   function prefetchAll(){
     prefetchSec('sales','screen-sales');
     prefetchSec('receivables','screen-receivables');
-    if (!loaded.alerts) api('alerts').then(function(res){ if(res.ok){ cacheSet('alerts',res); if(!loaded.alerts){ renderAlerts(res.data); loaded.alerts=true; } } });
-    if (!loaded.customer) api('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; } });
+    if (!loaded.alerts) apiShared('alerts').then(function(res){ if(res.ok){ cacheSet('alerts',res); if(!loaded.alerts){ renderAlerts(res.data); loaded.alerts=true; } } });
+    if (!loaded.customer) apiShared('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!loaded.customer&&!viewingCust){ renderCustomerList(); loaded.customer=true; } } });
   }
-  function prefetchSec(name, elId){ if (loaded[name]) return; api(name).then(function(res){ if(res.ok){ cacheSet(name,res); if(!loaded[name]){ renderSections(res.data, elId); loaded[name]=true; } } }); }
+  function prefetchSec(name, elId){ if (loaded[name]) return; apiShared(name).then(function(res){ if(res.ok){ cacheSet(name,res); if(!loaded[name]){ renderSections(res.data, elId); loaded[name]=true; } } }); }
 
   /* ===== generic sections ===== */
   function renderSections(payload, elId){
@@ -257,7 +267,7 @@
     var c = cacheGet(name);
     if (c && c.ok) { renderSections(c.data, elId); loaded[name]=true; }
     else { el(elId).innerHTML='<div class="spin">جارٍ التحميل…</div>'; }
-    api(name).then(function(res){
+    apiShared(name).then(function(res){
       if (res.ok){ cacheSet(name,res); renderSections(res.data, elId); loaded[name]=true; }
       else if (!c){ if(handleErr(res))return; el(elId).innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el(elId).innerHTML='<div class="err">تعذّر التحميل (تحقق من الاتصال).</div>'; });
@@ -269,7 +279,7 @@
     var c = cacheGet('dashboard');
     if (c && c.ok) { renderDashboard(c.data); }
     else { el('screen-dashboard').innerHTML='<div class="spin">جارٍ تحميل لوحة القيادة…</div>'; }
-    api('dashboard').then(function(res){
+    apiShared('dashboard').then(function(res){
       if (res.ok){ cacheSet('dashboard',res); renderDashboard(res.data); loaded.dashboard=true; }
       else if (!c){ if(handleErr(res))return; el('screen-dashboard').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el('screen-dashboard').innerHTML='<div class="err">تعذّر التحميل (تحقق من الاتصال).</div>'; });
@@ -320,7 +330,7 @@
     var c = cacheGet('alerts');
     if (c && c.ok) { renderAlerts(c.data); loaded.alerts=true; }
     else { el('screen-alerts').innerHTML='<div class="spin">جارٍ تحميل التنبيهات…</div>'; }
-    api('alerts').then(function(res){
+    apiShared('alerts').then(function(res){
       if (res.ok){ cacheSet('alerts',res); renderAlerts(res.data); loaded.alerts=true; }
       else if (!c){ if(handleErr(res))return; el('screen-alerts').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el('screen-alerts').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
@@ -338,7 +348,7 @@
     var c = cacheGet('customers');
     if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
     else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل العملاء…</div>'; }
-    api('customers').then(function(res){
+    apiShared('customers').then(function(res){
       if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
       else if (!c){ if(handleErr(res))return; el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el('screen-customer').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
@@ -361,7 +371,7 @@
     var cached=cacheGet(ck);
     if (cached && cached.ok) { renderSections(cached.data,'screen-customer'); el('screen-customer').insertAdjacentHTML('afterbegin','<button class="backbtn" onclick="renderCustomerList()">← رجوع لقائمة العملاء</button>'); }
     else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل ملف العميل…</div>'; }
-    api('customer','&code='+encodeURIComponent(code||'')+'&name='+encodeURIComponent(name||'')).then(function(res){
+    apiShared('customer','&code='+encodeURIComponent(code||'')+'&name='+encodeURIComponent(name||'')).then(function(res){
       if(!res.ok){ if(handleErr(res))return; if(!cached) el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; return; }
       cacheSet(ck,res);
       if (viewingCust){ renderSections(res.data,'screen-customer'); el('screen-customer').insertAdjacentHTML('afterbegin','<button class="backbtn" onclick="renderCustomerList()">← رجوع لقائمة العملاء</button>'); }
