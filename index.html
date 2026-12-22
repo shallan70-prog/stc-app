@@ -96,11 +96,11 @@
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js" onload="chartsReady()"></script>
 <script>
   var API_URL = 'https://script.google.com/macros/s/AKfycbwL0CniHKts8NvV67NIVEYCzOUICMFV8yqFU9rRVOY5jU7hv_MGNPtfNtpwMdn7ki_gLA/exec';
   var pinHash = '';
-  var active='dashboard', loaded={}, charts={}, custCache=[], custShown=[], appLocked=false, viewingCust=false;
+  var active='dashboard', loaded={}, charts={}, custCache=[], custShown=[], appLocked=false, viewingCust=false, lastDashboard=null;
 
   function el(id){ return document.getElementById(id); }
   function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
@@ -275,6 +275,7 @@
     }).catch(function(){ if(!c) el('screen-dashboard').innerHTML='<div class="err">تعذّر التحميل (تحقق من الاتصال).</div>'; });
   }
   function renderDashboard(p){
+    lastDashboard=p;
     setSub(p);
     var kpi=sectionByTitle(p,'المؤشرات'); var rows=kpi?kpi.rows:[];
     var html='<div class="wrap"><div class="lbl">ملخص الشهر الحالي</div><div class="kpis">';
@@ -288,10 +289,15 @@
     html+='<div class="card"><h3>أكبر العملاء مديونية</h3><div id="topDebts"></div></div>';
     html+='<div style="text-align:center;color:#9aa1ab;font-size:11px;padding:8px">'+esc(p.generatedAt||'')+'</div></div>';
     el('screen-dashboard').innerHTML=html;
-    var t=sectionByTitle(p,'اتجاه المبيعات'); if(t)drawTrend(t.rows);
-    var a=sectionByTitle(p,'أعمار الديون'); if(a)drawAging(a.rows);
+    drawCharts(p);
     var td=sectionByTitle(p,'أكبر 5 عملاء مديونية'); if(td)drawTopDebts(td.rows);
   }
+  function drawCharts(p){
+    var t=sectionByTitle(p,'اتجاه المبيعات'); if(t)drawTrend(t.rows);
+    var a=sectionByTitle(p,'أعمار الديون'); if(a)drawAging(a.rows);
+  }
+  /* Chart.js loads after the app starts, so draw any dashboard that is already on screen. */
+  function chartsReady(){ if(lastDashboard)drawCharts(lastDashboard); }
   function kpiCard(k,v){ return '<div class="kpi"><div class="k">'+esc(k)+'</div><div class="v">'+esc(v)+'</div></div>'; }
   function drawTrend(rows){
     var e=el('cTrend'); if(!e||!window.Chart)return;
@@ -299,15 +305,16 @@
     charts.trend=new Chart(e,{type:'bar',data:{labels:rows.map(function(r){return r[0];}),datasets:[{data:rows.map(function(r){return Number(r[1])||0;}),backgroundColor:'#185FA5',borderRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10}}},y:{ticks:{font:{size:10}}}}}});
   }
   function drawAging(rows){
-    var e=el('cAging'); if(!e||!window.Chart)return;
+    var e=el('cAging'); if(!e)return;
     var four=rows.filter(function(r){return (r[0]||'').indexOf('الإجمالي')===-1;});
     var data=four.map(function(r){return Number(r[1])||0;}); var labels=four.map(function(r){return r[0];});
     var colors=['#16A34A','#FACC15','#F97316','#DC2626'];
-    if(charts.aging)charts.aging.destroy();
-    charts.aging=new Chart(e,{type:'doughnut',data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{display:false}}}});
     var total=data.reduce(function(a,b){return a+b;},0)||1; var lg='';
     for(var i=0;i<four.length;i++){ lg+='<span style="display:flex;align-items:center;gap:6px"><span class="dot" style="background:'+colors[i]+'"></span>'+esc(labels[i])+' — '+Math.round(data[i]/total*100)+'%</span>'; }
     el('agingLegend').innerHTML=lg;
+    if(!window.Chart)return;
+    if(charts.aging)charts.aging.destroy();
+    charts.aging=new Chart(e,{type:'doughnut',data:{labels:labels,datasets:[{data:data,backgroundColor:colors,borderWidth:2,borderColor:'#ffffff'}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{display:false}}}});
   }
   function drawTopDebts(rows){
     var max=0; rows.forEach(function(r){max=Math.max(max,Number(r[2])||0);}); max=max||1;
