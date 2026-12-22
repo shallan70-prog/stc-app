@@ -243,7 +243,7 @@
     prefetchSec('sales','screen-sales');
     prefetchSec('receivables','screen-receivables');
     if (!loaded.alerts) apiShared('alerts').then(function(res){ if(res.ok){ cacheSet('alerts',res); if(!loaded.alerts){ renderAlerts(res.data); loaded.alerts=true; } } });
-    if (!loaded.customer) apiShared('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!loaded.customer&&!viewingCust){ renderCustomerList(); loaded.customer=true; } } });
+    if (!loaded.customer) apiShared('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!loaded.customer&&!viewingCust){ showCustomerList(); loaded.customer=true; } } });
   }
   function prefetchSec(name, elId){ if (loaded[name]) return; apiShared(name).then(function(res){ if(res.ok){ cacheSet(name,res); if(!loaded[name]){ renderSections(res.data, elId); loaded[name]=true; } } }); }
 
@@ -359,12 +359,17 @@
 
   function loadCustomers(){
     var c = cacheGet('customers');
-    if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+    if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; showCustomerList(); loaded.customer=true; }
     else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل العملاء…</div>'; }
     apiShared('customers').then(function(res){
-      if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+      if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; showCustomerList(); loaded.customer=true; }
       else if (!c){ if(handleErr(res))return; el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el('screen-customer').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
+  }
+  /* New data must not wipe a search that is being typed. */
+  function showCustomerList(){
+    if (viewingCust) return;
+    if (el('custSearch')) filterCust(); else renderCustomerList();
   }
   function renderCustomerList(){
     viewingCust=false;
