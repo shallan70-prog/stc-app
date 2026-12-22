@@ -114,13 +114,25 @@
   function api(name, extra){ return fetch(API_URL+'?api='+name+(extra||'')+'&pin='+encodeURIComponent(pinHash)).then(function(r){return r.json();}); }
   /* Report calls that are already running are shared instead of being sent again. */
   var inflight={};
-  function apiShared(name, extra){
+  function apiShared(name, extra, pending){
     var k=pinHash+'|'+name+(extra||'');
     if (inflight[k]) return inflight[k];
-    var p=inflight[k]=api(name, extra);
+    var p=inflight[k]=pending||api(name, extra);
     function done(){ if (inflight[k]===p) delete inflight[k]; }
     p.then(done, done);
     return p;
+  }
+  /* One request for everything shown on opening. Each report call then waits for its own part.
+     Servers without 'bundle', or a failed bundle, fall back to separate requests. */
+  function requestAll(){
+    var all=apiShared('bundle');
+    ['dashboard','sales','receivables','alerts','customers'].forEach(function(name){
+      apiShared(name, '', all.then(function(res){
+        if (res && res.ok && res.data && res.data[name]) return res.data[name];
+        if (res && (res.error==='unauthorized'||res.error==='forbidden')) return res;
+        return api(name);
+      }));
+    });
   }
   function cacheGet(k){ try { var v=localStorage.getItem('stc_c_'+k); return v?JSON.parse(v):null; } catch(e){ return null; } }
   function cacheSet(k,v){ try { localStorage.setItem('stc_c_'+k, JSON.stringify(v)); } catch(e){} }
@@ -158,7 +170,7 @@
     tryRegisterBio().then(function(){ if (hasBio()){ try { localStorage.setItem('stc_pin', h); } catch(e){} } startApp(); }, startApp);
   }
   function showApp(){ appLocked=false; el('login').style.display='none'; el('app').style.display='flex'; }
-  function startApp(){ showApp(); loaded={}; viewingCust=false; go('dashboard'); setTimeout(prefetchAll, 400); }
+  function startApp(){ showApp(); loaded={}; viewingCust=false; requestAll(); go('dashboard'); prefetchAll(); }
   function backToLogin(msg, retry){ pinHash=''; try { sessionStorage.removeItem('stc_tok'); } catch(e){} el('app').style.display='none'; el('login').style.display='flex'; if (msg) el('loginMsg').textContent=msg; if (retry) { if (hasBio() && hasStoredPin()) { showBioMode(); unlockBio(); } else { showPinMode(); } } }
   function handleErr(res){ if (res && (res.error==='unauthorized'||res.error==='forbidden')) { backToLogin('انتهت الجلسة — سجّل الدخول مجددًا.', true); return true; } return false; }
 
@@ -221,16 +233,17 @@
     api('refresh').then(function(res){
       if(!res.ok){ if(handleErr(res))return; el('sub').textContent='تعذّر التحديث'; return; }
       if (res.data && res.data.refreshed===false){ el('sub').textContent=res.data.message||'تعذّر التحديث'; return; }
-      inflight={}; clearCaches(); loaded={}; viewingCust=false; go(active); setTimeout(prefetchAll, 400);
+      inflight={}; clearCaches(); loaded={}; viewingCust=false; requestAll(); go(active); prefetchAll();
     }).catch(function(){ el('sub').textContent='تعذّر التحديث (تحقق من الاتصال)'; });
   }
   function setSub(p){ if (p && p.dataPulled) el('sub').textContent='آخر سحب بيانات: '+p.dataPulled; }
 
   function prefetchAll(){
+    if (!loaded.dashboard && active!=='dashboard') loadDashboard();
     prefetchSec('sales','screen-sales');
     prefetchSec('receivables','screen-receivables');
     if (!loaded.alerts) apiShared('alerts').then(function(res){ if(res.ok){ cacheSet('alerts',res); if(!loaded.alerts){ renderAlerts(res.data); loaded.alerts=true; } } });
-    if (!loaded.customer) apiShared('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!loaded.customer&&!viewingCust){ renderCustomerList(); loaded.customer=true; } } });
+    if (!loaded.customer) apiShared('customers').then(function(res){ if(res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!loaded.customer&&!viewingCust){ showCustomerList(); loaded.customer=true; } } });
   }
   function prefetchSec(name, elId){ if (loaded[name]) return; apiShared(name).then(function(res){ if(res.ok){ cacheSet(name,res); if(!loaded[name]){ renderSections(res.data, elId); loaded[name]=true; } } }); }
 
@@ -353,12 +366,17 @@
 
   function loadCustomers(){
     var c = cacheGet('customers');
-    if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+    if (c && c.ok) { custCache=(c.data&&c.data.customers)||[]; showCustomerList(); loaded.customer=true; }
     else { el('screen-customer').innerHTML='<div class="spin">جارٍ تحميل العملاء…</div>'; }
     apiShared('customers').then(function(res){
-      if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; if(!viewingCust) renderCustomerList(); loaded.customer=true; }
+      if (res.ok){ cacheSet('customers',res); custCache=(res.data&&res.data.customers)||[]; showCustomerList(); loaded.customer=true; }
       else if (!c){ if(handleErr(res))return; el('screen-customer').innerHTML='<div class="err">'+esc(res.message||'خطأ')+'</div>'; }
     }).catch(function(){ if(!c) el('screen-customer').innerHTML='<div class="err">تعذّر التحميل.</div>'; });
+  }
+  /* New data must not wipe a search that is being typed. */
+  function showCustomerList(){
+    if (viewingCust) return;
+    if (el('custSearch')) filterCust(); else renderCustomerList();
   }
   function renderCustomerList(){
     viewingCust=false;
